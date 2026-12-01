@@ -68,6 +68,26 @@ public sealed class GitWorkspace(string repositoryPath)
     public async Task<bool> HasRemoteAsync(CancellationToken ct = default) =>
         (await ReadAsync(ct, "remote")).Trim().Length > 0;
 
+    /// <summary>The remote a branch is pushed to: "origin" when there is one, else the only remote. Null when that's unclear.</summary>
+    public async Task<string?> GetPushRemoteAsync(CancellationToken ct = default)
+    {
+        var remotes = (await ReadAsync(ct, "remote")).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (remotes.Contains("origin")) return "origin";
+        return remotes.Length == 1 ? ValidateRefName(remotes[0]) : null;
+    }
+
+    /// <summary>
+    /// Pushes the branch to the remote under the same name and tracks it there. Never forces, so a branch someone else
+    /// moved on the remote stops the push instead of losing their commits.
+    /// </summary>
+    public async Task PushBranchAsync(string remote, string branch, CancellationToken ct = default)
+    {
+        ValidateRefName(remote);
+        ValidateRefName(branch);
+        var (success, output) = await TryGitAsync(ct, "push", "--set-upstream", remote, $"refs/heads/{branch}:refs/heads/{branch}");
+        if (!success) throw new GitException($"git push to {remote} failed:\n{output}");
+    }
+
     /// <summary>A branch has nothing to base on until the repository has a commit.</summary>
     public async Task EnsureInitialCommitAsync(CancellationToken ct = default)
     {

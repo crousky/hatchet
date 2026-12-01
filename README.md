@@ -10,7 +10,7 @@ Hatchet is for people who want to put a local model (it's built around Qwen 3.8,
 
 - **A planner you can overrule.** Hatchet splits your spec into ordered subtasks and shows you the plan. Approve, edit or reorder it before anything is built.
 - **Your tests are the judge.** Every subtask must pass your build and test command before a reviewer sees it. Failures go to a fixer, with a budget.
-- **One commit per subtask**, on a `factory/run-N` branch. Nothing merges until you click Merge, and nothing is pushed.
+- **One commit per subtask**, on a `factory/run-N` branch. Nothing merges until you click Merge, and nothing is pushed until you click Open PR.
 - **You see what it used.** Tokens are counted apart for the local model and Claude, for the run and for each subtask, with Claude Code's own cost figure. An optional token ceiling pauses a subtask that keeps spending.
 - **Stuck work comes back to you.** When a subtask runs out of attempts, or the model server goes away, the run pauses and asks. You can give guidance, fix it by hand and re-verify, skip it, or cancel.
 - **Claude as a backup, or as the whole crew.** Any agent can run on Claude through the Claude Code CLI, which uses your Claude login, not an API key. By default, fixes the local model can't land escalate to Claude.
@@ -75,7 +75,7 @@ Hatchet works from an architecture spec: a markdown document describing the stru
 | Verify | | | | Runs your command. A failure goes to the Fixer, and the Reviewer doesn't run until it passes. |
 | Review | Static Reviewer | `xhigh` | 0.3 | Checks the diff against the refined spec. Approval commits as `feat(subtask): ...`. |
 | Fix | Bug Fixer | `xhigh` | 0.2 | Runs only after a failed Verify or a rejected Review. Gets 3 attempts before the first review, and 3 more after it. |
-| Integrate | | | | Runs the full check once more, then offers one-click merge or a PR draft. If it fails, the Bug Fixer gets the errors as one more subtask, "Make the final check pass", which is reviewed and committed as `fix(integrate): ...`. |
+| Integrate | | | | Runs the full check once more, then offers one-click merge, one-click pull request, or a PR draft to send yourself. If it fails, the Bug Fixer gets the errors as one more subtask, "Make the final check pass", which is reviewed and committed as `fix(integrate): ...`. |
 
 Roles differ by system prompt, JSON schema, temperature and `reasoning_effort`, all of which can be changed in Settings:
 
@@ -140,7 +140,7 @@ What it does to limit the damage:
 - **Claude gets less too.** Claude Code runs from Hatchet's own folder, loads only your own settings, never the repository's, asks for no permissions and is denied anything not allowed. Agent calls get no tools at all. Ask and reports get only Read, Grep and Glob, confined to the repository and the report's screenshots. The environment setting that would load a repository's `CLAUDE.md` is dropped, and Claude Code is not started through a `.cmd` shim with arguments that `cmd.exe` could misread.
 - **Untrusted text is marked as data.** Specs, file contents, test output, diffs and skills go into prompts inside tagged blocks, and the agents are told to take instructions only from outside them. Guidance from you has its own block. Guidance an MCP client sends is labelled as the driving agent's and is not shown to the reviewer. This makes a prompt injection harder. It doesn't stop one, so the gates above are what limit the damage.
 - **Local only.** The server binds to `localhost` and rejects other host names. Connections from other machines are refused, and so are requests from web pages other than Hatchet's own. The MCP endpoint needs the token shown in Settings. **The web UI has no login, on purpose.** Anyone who can open `localhost:5199` on this machine can use it, including starting runs and commands, and can read the MCP token in Settings. Don't run Hatchet on a machine shared with people you don't trust, and don't expose the port.
-- **Nothing is pushed.** Prepare PR gives you the commands and the description, and you run them yourself.
+- **Nothing is pushed unless you ask.** Open PR pushes the run's branch to `origin` (or the only remote) without forcing, then opens a pull request into the base branch with the GitHub CLI (`gh`), signed in as you; run `gh auth login` once first. The run then closes and the repository goes back to the base branch. No agent or MCP client can push or open a pull request. Prepare PR still gives you the commands and the description if you'd rather run them yourself.
 - **Ad hoc requests are yours to start.** Running the app or a command executes the repository's code, or the command you typed, with your user's permissions, in an isolated copy of the latest commit. Reports work the same way, and only files whose contents are PNG, JPEG, GIF or WebP pictures are accepted as screenshots, so a path to some other file is refused.
 
 Found a security problem? Please report it privately; see [CONTRIBUTING.md](CONTRIBUTING.md#reporting-security-issues).

@@ -101,7 +101,7 @@ The proposal changes nothing by itself. It waits for the user, who sees every st
 | `filesChanged` | The files the branch changes against the commit the run started from, each `added`, `modified`, `deleted` or `renamed` |
 | `unactionedSuggestions` | What the reviewer suggested on changes it passed, each with its step. A suggestion doesn't block a change, so nothing acted on these |
 
-It also gives the run's status, branch, base branch, whether the final check passed, and the merge commit once there is one. The report is built from what Hatchet stored, so it reads the same after the branch is merged or deleted, and a run still under way reports what it has done so far.
+It also gives the run's status, branch, base branch, whether the final check passed, the merge commit once there is one, and `pullRequestUrl` once the user has opened a pull request with Open PR. No MCP tool pushes or opens a pull request: only the Open PR button in Hatchet does. The report is built from what Hatchet stored, so it reads the same after the branch is merged or deleted, and a run still under way reports what it has done so far.
 
 The summaries and suggestions are what the models wrote. Check them against the diff before passing them on as fact.
 

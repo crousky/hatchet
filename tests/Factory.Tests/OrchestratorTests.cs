@@ -17,13 +17,58 @@ public class OrchestratorTests : IAsyncLifetime
     private readonly InMemorySettingsStore _settings = new();
     private readonly ScriptedLlm _llm = new();
     private readonly ScriptedCommandRunner _commands = new();
+    private readonly FakePullRequestHost _pullRequests = new();
     private readonly GitWorkspace _git;
     private readonly FactoryOrchestrator _orchestrator;
 
     public OrchestratorTests()
     {
         _git = new GitWorkspace(_repo.Path);
-        _orchestrator = new FactoryOrchestrator(_store, _settings, _llm, _commands, new FactoryEventBus(), NullLogger<FactoryOrchestrator>.Instance);
+        _orchestrator = new FactoryOrchestrator(_store, _settings, _llm, _commands, new FactoryEventBus(), NullLogger<FactoryOrchestrator>.Instance, pullRequests: _pullRequests);
+    }
+
+    /// <summary>Records the pull requests asked for instead of talking to GitHub, or fails as gh would.</summary>
+    private sealed class FakePullRequestHost : IPullRequestHost
+    {
+        public List<(string Repository, string Base, string Head, string Title, string Body)> Created { get; } = [];
+        public string? Failure { get; set; }
+
+        public Task<string> CreateAsync(string repositoryPath, string baseBranch, string headBranch, string title, string body, CancellationToken ct)
+        {
+            if (Failure is not null) throw new PullRequestException(Failure);
+            Created.Add((repositoryPath, baseBranch, headBranch, title, body));
+            return Task.FromResult($"https://github.com/example/repo/pull/{Created.Count}");
+        }
+    }
+
+    /// <summary>A bare repository added to the run's repository as "origin", standing in for GitHub.</summary>
+    private async Task<TempDirectory> AddOriginAsync()
+    {
+        var origin = new TempDirectory();
+        await RunGitAsync(origin.Path, "init", "--bare");
+        await RunGitAsync(_repo.Path, "remote", "add", "origin", origin.Path);
+        return origin;
+    }
+
+    private static async Task<string> RunGitAsync(string directory, params string[] args)
+    {
+        var info = new System.Diagnostics.ProcessStartInfo("git") { WorkingDirectory = directory, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var arg in args) info.ArgumentList.Add(arg);
+        using var process = System.Diagnostics.Process.Start(info)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        Assert.True(process.ExitCode == 0, $"git {string.Join(' ', args)}: {await error}");
+        return await output;
+    }
+
+    private async Task<FactoryRun> ReadyRunAsync()
+    {
+        _llm.Enqueue(AgentRole.TaskPlanner, Plan("alpha"));
+        _llm.Enqueue(AgentRole.ContextSpecifier, Refined());
+        _llm.Enqueue(AgentRole.CodeGenerator, Patch("alpha.txt"));
+        _llm.Enqueue(AgentRole.StaticReviewer, Verdict(true));
+        return await WaitForAsync((await StartAsync()).Id, RunStatus.ReadyToMerge);
     }
 
     // Async setup: blocking here starves the thread pool that other test classes' process I/O runs on.
@@ -433,6 +478,71 @@ public class OrchestratorTests : IAsyncLifetime
         Assert.Equal(RunStatus.Merged, (await _store.GetRunAsync(run.Id)).Status);
         Assert.Equal(baseBranch, await _git.GetCurrentBranchAsync());
         Assert.True(File.Exists(_repo.File("alpha.txt")));
+    }
+
+    [Fact]
+    public async Task Open_PR_pushes_the_branch_opens_the_pull_request_and_closes_the_run()
+    {
+        var baseBranch = await _git.GetCurrentBranchAsync();
+        using var origin = await AddOriginAsync();
+        var run = await ReadyRunAsync();
+        var head = await _git.GetHeadShaAsync();
+
+        var url = await _orchestrator.OpenPullRequestAsync(run.Id);
+
+        Assert.Equal(head, (await RunGitAsync(origin.Path, "rev-parse", $"refs/heads/{run.BranchName}")).Trim());
+        var created = Assert.Single(_pullRequests.Created);
+        Assert.Equal((_repo.Path, baseBranch, run.BranchName), (created.Repository, created.Base, created.Head));
+        Assert.Equal(run.Task.Title, created.Title);
+        Assert.Contains("- [x] alpha", created.Body);
+
+        var closed = await _store.GetRunAsync(run.Id);
+        Assert.Equal(RunStatus.Closed, closed.Status);
+        Assert.Equal(url, closed.PullRequestUrl);
+        Assert.Equal(baseBranch, await _git.GetCurrentBranchAsync());
+        Assert.Contains(await _store.GetLogsAsync(run.Id), l => l.Message.Contains(url));
+    }
+
+    [Fact]
+    public async Task Open_PR_without_a_remote_pushes_nothing_and_keeps_the_run_ready()
+    {
+        var run = await ReadyRunAsync();
+
+        var ex = await Assert.ThrowsAsync<FactoryValidationException>(() => _orchestrator.OpenPullRequestAsync(run.Id));
+
+        Assert.Contains("no remote", ex.Message);
+        Assert.Empty(_pullRequests.Created);
+        Assert.Equal(RunStatus.ReadyToMerge, (await _store.GetRunAsync(run.Id)).Status);
+        Assert.Equal(run.BranchName, await _git.GetCurrentBranchAsync());
+    }
+
+    [Fact]
+    public async Task Open_PR_that_gh_refuses_says_the_branch_was_pushed_and_can_be_tried_again()
+    {
+        using var origin = await AddOriginAsync();
+        var run = await ReadyRunAsync();
+        _pullRequests.Failure = "gh pr create failed: not logged in";
+
+        var ex = await Assert.ThrowsAsync<FactoryValidationException>(() => _orchestrator.OpenPullRequestAsync(run.Id));
+        Assert.Contains("pushed", ex.Message);
+        Assert.Contains("not logged in", ex.Message);
+        Assert.Equal(RunStatus.ReadyToMerge, (await _store.GetRunAsync(run.Id)).Status);
+
+        // A second try pushes again, which changes nothing, and opens it.
+        _pullRequests.Failure = null;
+        await _orchestrator.OpenPullRequestAsync(run.Id);
+        Assert.Single(_pullRequests.Created);
+        Assert.Equal(RunStatus.Closed, (await _store.GetRunAsync(run.Id)).Status);
+    }
+
+    [Fact]
+    public async Task The_GitHub_CLI_missing_is_said_plainly()
+    {
+        var cli = new GitHubCli("hatchet-no-such-gh-executable");
+
+        var ex = await Assert.ThrowsAsync<PullRequestException>(() => cli.CreateAsync(_repo.Path, "main", "factory/run-1", "t", "b", CancellationToken.None));
+
+        Assert.Contains("isn't installed", ex.Message);
     }
 
     [Fact]
@@ -2963,7 +3073,7 @@ public class OrchestratorTests : IAsyncLifetime
             QueuedRequest = run.QueuedRequest, DetectedVerificationCommand = run.DetectedVerificationCommand,
             PendingVerificationCommand = run.PendingVerificationCommand, PlanHeldForUser = run.PlanHeldForUser, ProposedAmendmentJson = run.ProposedAmendmentJson,
             BranchName = run.BranchName, BaseBranch = run.BaseBranch, BaseCommit = run.BaseCommit, RepoMap = run.RepoMap,
-            IntegrationPassed = run.IntegrationPassed, MergeCommit = run.MergeCommit, PromptTokens = run.PromptTokens,
+            IntegrationPassed = run.IntegrationPassed, MergeCommit = run.MergeCommit, PullRequestUrl = run.PullRequestUrl, PromptTokens = run.PromptTokens,
             CompletionTokens = run.CompletionTokens, CreatedAt = run.CreatedAt, CompletedAt = run.CompletedAt
         };
 

@@ -11,7 +11,7 @@ namespace Factory.Engine.Orchestration;
 /// <param name="FilesChanged">The files the run's branch changes, against the commit it started from.</param>
 /// <param name="UnactionedSuggestions">What the reviewer suggested on a change it passed. Nothing acted on these.</param>
 public sealed record RunReport(
-    int RunId, string Title, string Status, string? Branch, string? BaseBranch, bool? FinalCheckPassed, string? MergeCommit,
+    int RunId, string Title, string Status, string? Branch, string? BaseBranch, bool? FinalCheckPassed, string? MergeCommit, string? PullRequestUrl,
     IReadOnlyList<RunReportStep> Steps, IReadOnlyList<RunReportSkipped> Skipped, IReadOnlyList<RunReportSkipped> Unfinished,
     IReadOnlyList<RunReportFile> FilesChanged, IReadOnlyList<RunReportSuggestion> UnactionedSuggestions);
 
@@ -52,7 +52,7 @@ public static partial class RunReportBuilder
             .SelectMany(s => SuggestionsOf(s.ReviewJson).Select(text => new RunReportSuggestion(s.Order, s.Title, text)))
             .ToList();
 
-        return new RunReport(run.Id, run.Task.Title, run.Status.ToString(), run.BranchName, run.BaseBranch, run.IntegrationPassed, run.MergeCommit,
+        return new RunReport(run.Id, run.Task.Title, run.Status.ToString(), run.BranchName, run.BaseBranch, run.IntegrationPassed, run.MergeCommit, run.PullRequestUrl,
             steps,
             ordered.Where(s => s.Status == SubtaskStatus.Skipped).Select(Brief).ToList(),
             ordered.Where(s => s.Status is not (SubtaskStatus.Completed or SubtaskStatus.Skipped)).Select(Brief).ToList(),

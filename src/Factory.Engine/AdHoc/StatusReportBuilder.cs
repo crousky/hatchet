@@ -147,7 +147,7 @@ public static class StatusReportBuilder
         }
         else if (run.Status == RunStatus.ReadyToMerge)
         {
-            builder.Append("- **Needs you:** every subtask is committed").Append(run.IntegrationPassed == true ? " and the final check passed" : "").Append(". Merge it, prepare a PR, or close it.\n");
+            builder.Append("- **Needs you:** every subtask is committed").Append(run.IntegrationPassed == true ? " and the final check passed" : "").Append(". Merge it, open a PR, or close it.\n");
         }
 
         if (report.RecentEvents.Count > 0)

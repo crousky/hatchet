@@ -258,6 +258,9 @@ namespace Factory.Web.Data.Migrations
                     b.Property<string>("ProposedAmendmentJson")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("PullRequestUrl")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("QueuedRequest")
                         .HasColumnType("TEXT");
 

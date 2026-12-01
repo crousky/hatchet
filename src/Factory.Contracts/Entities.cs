@@ -81,6 +81,9 @@ public sealed class FactoryRun
     public bool? IntegrationPassed { get; set; }
     public string? MergeCommit { get; set; }
 
+    /// <summary>The pull request Hatchet opened for the branch when the user asked it to. Null when none was opened here.</summary>
+    public string? PullRequestUrl { get; set; }
+
     public int PromptTokens { get; set; }
     public int CompletionTokens { get; set; }
 
