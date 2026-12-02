@@ -18,7 +18,7 @@
         <h3>Pull request draft</h3>
         @if (draft.HasRemote)
         {
-            <p class="muted">Hatchet doesn't push anything for you. When you're ready, run these from the repository.</p>
+            <p class="muted">Open PR pushes the branch and opens this pull request for you with the GitHub CLI. To do it yourself instead, run these from the repository.</p>
             <div class="copy-block">
                 <pre class="code-block">git push -u origin @draft.BranchName</pre>
                 <button class="icon-button" title="Copy" @onclick="@(() => CopyAsync($"git push -u origin {draft.BranchName}"))"><Icon Name="copy" Size="14" /></button>

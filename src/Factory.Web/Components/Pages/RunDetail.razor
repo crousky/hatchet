@@ -147,7 +147,8 @@ else
                     </div>
                     <div class="action-row">
                         <button class="btn btn-primary" disabled="@_busy" @onclick="MergeAsync"><Icon Name="git-merge" Size="14" /> Merge into @_run.BaseBranch</button>
-                        <button class="btn" disabled="@_busy" @onclick="PreparePrAsync"><Icon Name="git-pr" Size="14" /> Prepare PR</button>
+                        <ConfirmButton Text="Open PR" ConfirmText="Push and open PR?" IconName="git-pr" Disabled="_busy" Title="@($"Push {_run.BranchName} and open a pull request into {_run.BaseBranch} with the GitHub CLI (gh). The run then closes and the repository goes back to {_run.BaseBranch}.")" OnConfirmed="OpenPrAsync" />
+                        <button class="btn" disabled="@_busy" title="See the description and the commands, without pushing anything" @onclick="PreparePrAsync"><Icon Name="file-text" Size="14" /> Prepare PR</button>
                         <ConfirmButton Text="Close without merging" ConfirmText="Keep branch and close?" Disabled="_busy" Title="Finish the run and switch back to the base branch. The branch is kept." OnConfirmed="CloseAsync" />
                     </div>
                 </div>
@@ -160,6 +161,18 @@ else
                         <div class="action-banner-text">
                             <div class="action-banner-title">Merged into @_run.BaseBranch</div>
                             <div class="action-banner-reason mono-small">@Fmt.ShortSha(_run.MergeCommit)</div>
+                        </div>
+                    </div>
+                </div>
+            }
+            else if (_run.Status == RunStatus.Closed && _run.PullRequestUrl is { } prUrl)
+            {
+                <div class="action-banner action-banner-good">
+                    <div class="action-banner-main">
+                        <Icon Name="git-pr" Size="18" />
+                        <div class="action-banner-text">
+                            <div class="action-banner-title">Pull request opened into @_run.BaseBranch</div>
+                            <div class="action-banner-reason"><a href="@prUrl" target="_blank" rel="noopener noreferrer">@prUrl</a></div>
                         </div>
                     </div>
                 </div>
@@ -576,6 +589,8 @@ else
     private Task MergeAsync() => ActAsync(() => Orchestrator.MergeAsync(RunId));
 
     private Task CloseAsync() => ActAsync(() => Orchestrator.CloseAsync(RunId));
+
+    private Task OpenPrAsync() => ActAsync(() => Orchestrator.OpenPullRequestAsync(RunId));
 
     private Task PreparePrAsync() => ActAsync(async () =>
     {

@@ -30,8 +30,12 @@ public sealed partial class FactoryOrchestrator(
     FactoryEventBus bus,
     ILogger<FactoryOrchestrator> logger,
     SkillLibrary? skills = null,
-    Func<string, bool>? toolInstalled = null) : IRunStarter
+    Func<string, bool>? toolInstalled = null,
+    IPullRequestHost? pullRequests = null) : IRunStarter
 {
+    /// <summary>Opens pull requests. Tests replace it, as they don't talk to GitHub.</summary>
+    private readonly IPullRequestHost _pullRequests = pullRequests ?? new GitHubCli();
+
     /// <summary>Where the skills for a run's repository come from. Without one, only the repository's own skills are used.</summary>
     public SkillLibrary Skills { get; } = skills ?? new SkillLibrary(null);
 
@@ -783,6 +787,51 @@ public sealed partial class FactoryOrchestrator(
 
         var hasRemote = await new GitWorkspace(run.Task.RepositoryPath).HasRemoteAsync(ct);
         return new PullRequestDraft(run.Task.Title, body.ToString(), run.BranchName ?? "", run.BaseBranch ?? "", hasRemote);
+    }
+
+    /// <summary>
+    /// Pushes the run's branch and opens a pull request for it against the base branch, with the description
+    /// <see cref="PreparePullRequestAsync"/> writes. Only the user starts this. The run then closes, as the review
+    /// carries on in the pull request, and the repository goes back to the base branch. Returns the pull request's URL.
+    /// </summary>
+    public async Task<string> OpenPullRequestAsync(int runId, CancellationToken ct = default)
+    {
+        var run = await store.GetRunAsync(runId, ct);
+        RequireStatus(run, RunStatus.ReadyToMerge);
+        if (run.BranchName is null || run.BaseBranch is null) throw new FactoryValidationException("This run has no branch to open a pull request for.");
+
+        var git = new GitWorkspace(run.Task.RepositoryPath);
+        var draft = await PreparePullRequestAsync(runId, ct);
+        try
+        {
+            var remote = await git.GetPushRemoteAsync(ct)
+                ?? throw new FactoryValidationException(draft.HasRemote
+                    ? "This repository has several remotes and none is called origin, so Hatchet doesn't know where to push. Push the branch and open the pull request yourself."
+                    : "This repository has no remote. Add one, such as a GitHub repository called origin, then try again.");
+
+            await git.PushBranchAsync(remote, run.BranchName, ct);
+            await LogAsync(run.Id, null, AgentLogKind.Info, PipelineStage.Integrate, $"Pushed {run.BranchName} to {remote}.", ct);
+        }
+        catch (GitException ex)
+        {
+            throw new FactoryValidationException(ex.Message);
+        }
+
+        string url;
+        try
+        {
+            url = await _pullRequests.CreateAsync(run.Task.RepositoryPath, run.BaseBranch, run.BranchName, draft.Title, draft.Body, ct);
+        }
+        catch (PullRequestException ex)
+        {
+            throw new FactoryValidationException($"The branch was pushed, but the pull request wasn't opened. {ex.Message}");
+        }
+
+        run.PullRequestUrl = url;
+        await LogAsync(run.Id, null, AgentLogKind.Info, PipelineStage.Integrate, $"Opened a pull request for {run.BranchName} into {run.BaseBranch}: {url}", ct);
+        await LeaveWorkingBranchAsync(run, ct);
+        await SetRunStatusAsync(run, RunStatus.Closed, ct);
+        return url;
     }
 
     /// <summary>
