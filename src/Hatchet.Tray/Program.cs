@@ -21,7 +21,18 @@ internal static class Program
         if (options.Exit) return ExitRunningTray(options);
 
         if (options.EnableStartAtLogin)
-            new StartAtLogin().Enable(StartAtLogin.CommandLine(Environment.ProcessPath!, options.StartAtLoginArguments()));
+        {
+            try
+            {
+                new StartAtLogin().Enable(Environment.ProcessPath!, options.StartAtLoginArguments());
+            }
+            catch (InvalidOperationException ex)
+            {
+                // Hatchet still starts now; only starting at sign-in is missing.
+                MessageBox.Show($"Couldn't set Hatchet to start at sign-in: {ex.Message}", "Hatchet",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
 
         // One tray per address. A second one would only find the first one's Hatchet already running.
         using var instance = new Mutex(initiallyOwned: true, options.InstanceName, out var first);

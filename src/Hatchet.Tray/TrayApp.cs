@@ -231,9 +231,9 @@ internal sealed class TrayApp : ApplicationContext
         try
         {
             if (_startAtLogin.IsEnabled) _startAtLogin.Disable();
-            else _startAtLogin.Enable(StartAtLogin.CommandLine(Environment.ProcessPath!, _options.StartAtLoginArguments()));
+            else _startAtLogin.Enable(Environment.ProcessPath!, _options.StartAtLoginArguments());
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             MessageBox.Show($"Couldn't change start at login: {ex.Message}", "Hatchet", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }

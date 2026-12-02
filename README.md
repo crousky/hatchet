@@ -152,7 +152,7 @@ Found a security problem? Please report it privately; see [CONTRIBUTING.md](CONT
 - **Ad hoc copies:** the `adhoc` folder next to the database, one folder per repository and commit. Deleting the requests that used a copy removes it.
 - **Screenshots:** the `attachments` folder next to the database, one folder per report. Deleting the report removes them.
 - **Port:** `http://localhost:5199`, set by `Urls` in `src/Factory.Web/appsettings.json`. The tray app passes its own address, `--url`, which defaults to the same.
-- **Tray app:** `%LOCALAPPDATA%\Hatchet\tray`, with Hatchet's log in the `logs` folder next to the database. Start at sign-in is the `Hatchet` value in your `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` key.
+- **Tray app:** `%LOCALAPPDATA%\Hatchet\tray`, with Hatchet's log in the `logs` folder next to the database. Start at sign-in is the `Hatchet` task in Task Scheduler, which runs at your logon without administrator rights. (Older versions used a `Hatchet` value in your Run key, which Windows sometimes skipped; installing or toggling the menu item removes it.)
 
 Keyboard: `Ctrl+B` toggles the subtask pane, `Ctrl+Alt+B` the agent pane, `Ctrl+J` the terminal panel. Pane edges can be dragged to resize.
 

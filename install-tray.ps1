@@ -16,6 +16,8 @@ if (Test-Path $exe) {
 }
 
 if ($Uninstall) {
+    schtasks /Delete /TN 'Hatchet' /F 2>$null | Out-Null
+    # The Run key value is where older versions recorded starting at sign-in.
     Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Hatchet' -ErrorAction SilentlyContinue
     if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
     Write-Host 'Removed the Hatchet tray. Hatchet no longer starts at sign-in.'
@@ -26,7 +28,8 @@ if ($Uninstall) {
 dotnet publish (Join-Path $PSScriptRoot 'src/Hatchet.Tray/Hatchet.Tray.csproj') -c Release -o $installDir --nologo
 if ($LASTEXITCODE -ne 0) { throw 'Building the tray failed.' }
 
-# --start-at-login records the tray, with this repository, in your Run key, then starts Hatchet as usual.
+# --start-at-login creates a 'Hatchet' Task Scheduler task that starts the tray, with this repository, when you sign
+# in, then starts Hatchet as usual.
 Start-Process -FilePath $exe -ArgumentList '--repo', ('"{0}"' -f $PSScriptRoot.TrimEnd('\')), '--start-at-login'
 Write-Host "Installed the Hatchet tray in $installDir. It starts Hatchet now, unless it's already running, and at each sign-in."
 Write-Host 'Look for the hatchet icon in the notification area. You may need to drag it out of the overflow (^) menu.'
