@@ -123,14 +123,8 @@ public static class AntigravityCatalog
         {
             try
             {
-                var info = new ProcessStartInfo(executable)
-                {
-                    RedirectStandardInput = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
+                var info = AntigravityLlmClient.HiddenStartInfo(executable);
+                info.RedirectStandardInput = true;
                 foreach (var arg in args) info.ArgumentList.Add(arg);
                 using var process = Process.Start(info);
                 if (process is null) continue;

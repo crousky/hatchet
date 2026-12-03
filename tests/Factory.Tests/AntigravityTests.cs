@@ -211,6 +211,44 @@ public class AntigravityTests
         Assert.Equal(7, result.PromptTokens);
     }
 
+    [Fact]
+    public void Starts_agy_hidden_with_its_self_updater_off()
+    {
+        var start = AntigravityLlmClient.HiddenStartInfo("agy");
+
+        Assert.False(start.UseShellExecute);
+        Assert.True(start.CreateNoWindow);
+        Assert.True(start.RedirectStandardOutput);
+        Assert.True(start.RedirectStandardError);
+        Assert.Equal("1", start.Environment[AntigravityLlmClient.DisableAutoUpdateVariable]);
+    }
+
+    [Fact]
+    public async Task The_login_check_runs_agy_with_its_self_updater_off()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var directory = new TempDirectory();
+        // Signed in only when the updater switch reached it, so the check fails if the variable is dropped.
+        var script = directory.File("fake-agy.cmd");
+        File.WriteAllText(script, """
+            @echo off
+            if "%1"=="--version" (
+              echo 9.9.9
+              exit /b 0
+            )
+            if "%AGY_CLI_DISABLE_AUTO_UPDATE%"=="1" (
+              echo {"status":"SUCCESS","response":"Gemini 100%%"}
+            ) else (
+              echo {"status":"FAILED"}
+            )
+            """.ReplaceLineEndings("\r\n"));
+
+        var status = await AntigravityLlmClient.CheckAsync(script);
+
+        Assert.True(status.LoggedIn, status.Error);
+        Assert.Equal("9.9.9", status.Version);
+    }
+
     private sealed class RecordingClient : ILlmClient
     {
         public int Calls { get; private set; }

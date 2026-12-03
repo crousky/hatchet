@@ -77,7 +77,7 @@ else if (Health.Current is { ContextLength: int contextLength } small && Context
             <div class="muted">
                 @if (claude.Installed)
                 {
-                    <text>Run <code>claude auth login</code> in a terminal. Hatchet notices within a minute.</text>
+                    <text>Run <code>claude auth login</code> in a terminal. Hatchet checks again when a run starts or Settings are saved.</text>
                 }
                 else
                 {
@@ -98,7 +98,7 @@ else if (Health.Current is { ContextLength: int contextLength } small && Context
             <div class="muted">
                 @if (antigravity.Installed)
                 {
-                    <text>Run <code>agy</code> in a terminal to sign in. Hatchet notices within a minute.</text>
+                    <text>Run <code>agy</code> in a terminal to sign in. Hatchet checks again when a run starts or Settings are saved.</text>
                 }
                 else
                 {

@@ -6,7 +6,7 @@ using Factory.Web.Data;
 namespace Factory.Web.Services;
 
 /// <summary>Polls the configured endpoint, so the UI always shows whether the model is reachable.</summary>
-public sealed class ModelHealthService(EfSettingsStore settingsStore, ILlmClient llm, LmStudioModelLoader loader, ILogger<ModelHealthService> logger) : BackgroundService
+public sealed class ModelHealthService(EfSettingsStore settingsStore, ILlmClient llm, LmStudioModelLoader loader, FactoryOrchestrator orchestrator, ILogger<ModelHealthService> logger) : BackgroundService
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(10);
 
@@ -25,7 +25,9 @@ public sealed class ModelHealthService(EfSettingsStore settingsStore, ILlmClient
 
     public AntigravityStatus? Antigravity { get; private set; }
 
-    // Starting Claude Code takes a moment, so its login is checked less often than the model server.
+    // Claude Code and agy are separate programs to start, so their logins are checked when Hatchet starts and when
+    // Settings change, then again once a minute only while a run is going: there is no reason to start them while
+    // nothing is building.
     private static readonly TimeSpan ClaudeCheckInterval = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan AntigravityCheckInterval = TimeSpan.FromMinutes(1);
     private DateTime _claudeCheckedAt = DateTime.MinValue;
@@ -100,7 +102,7 @@ public sealed class ModelHealthService(EfSettingsStore settingsStore, ILlmClient
         {
             ClaudeCode = null;
         }
-        else if (DateTime.UtcNow - _claudeCheckedAt > ClaudeCheckInterval)
+        else if (CheckDue(_claudeCheckedAt, ClaudeCheckInterval))
         {
             ClaudeCode = await ClaudeCodeLlmClient.CheckAsync(settings.ClaudeCodePath, ct);
             _claudeCheckedAt = DateTime.UtcNow;
@@ -115,13 +117,17 @@ public sealed class ModelHealthService(EfSettingsStore settingsStore, ILlmClient
         {
             Antigravity = null;
         }
-        else if (DateTime.UtcNow - _antigravityCheckedAt > AntigravityCheckInterval)
+        else if (CheckDue(_antigravityCheckedAt, AntigravityCheckInterval))
         {
             Antigravity = await AntigravityLlmClient.CheckAsync(settings.AntigravityPath, ct);
             _antigravityCheckedAt = DateTime.UtcNow;
         }
         Changed?.Invoke();
     }
+
+    /// <summary>Never checked (or Settings changed since), or a run is going and the last check is old.</summary>
+    private bool CheckDue(DateTime checkedAt, TimeSpan interval) =>
+        checkedAt == DateTime.MinValue || (orchestrator.HasActiveRuns && DateTime.UtcNow - checkedAt > interval);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
