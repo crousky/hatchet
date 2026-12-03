@@ -58,18 +58,12 @@ public sealed partial class AntigravityLlmClient(string? workingDirectory = null
         try
         {
             var executable = ResolveExecutable(settings.AntigravityPath);
-            var start = new ProcessStartInfo(executable)
-            {
-                WorkingDirectory = _workingDirectory,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8,
-                StandardInputEncoding = new UTF8Encoding(false)
-            };
+            var start = HiddenStartInfo(executable);
+            start.WorkingDirectory = _workingDirectory;
+            start.RedirectStandardInput = true;
+            start.StandardOutputEncoding = Encoding.UTF8;
+            start.StandardErrorEncoding = Encoding.UTF8;
+            start.StandardInputEncoding = new UTF8Encoding(false);
             ClaudeCodeSafety.RejectUnsafeShimArguments(executable, VariableArguments(request, systemPromptFile));
             foreach (var argument in Arguments(request, systemPromptFile, _workingDirectory)) start.ArgumentList.Add(argument);
 
@@ -269,7 +263,7 @@ public sealed partial class AntigravityLlmClient(string? workingDirectory = null
 
     private static async Task<string> RunAsync(string path, string[] arguments, CancellationToken ct)
     {
-        var start = new ProcessStartInfo(path) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        var start = HiddenStartInfo(path);
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         using var process = StartOrThrow(start, path);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -280,6 +274,28 @@ public sealed partial class AntigravityLlmClient(string? workingDirectory = null
         if (timeout.IsCancellationRequested) throw new LlmException("agy didn't answer within 20 seconds.");
         return output;
     }
+
+    /// <summary>
+    /// How Hatchet starts agy: in the background, with no window and its output read by Hatchet. agy's
+    /// self-updater is switched off, because agy starts it as a separate process with a console of its own,
+    /// which shows as a window that <see cref="ProcessStartInfo.CreateNoWindow"/> can't hide. Running agy
+    /// in a terminal still updates it.
+    /// </summary>
+    public static ProcessStartInfo HiddenStartInfo(string executable)
+    {
+        var start = new ProcessStartInfo(executable)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WindowStyle = ProcessWindowStyle.Hidden,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        start.Environment[DisableAutoUpdateVariable] = "1";
+        return start;
+    }
+
+    internal const string DisableAutoUpdateVariable = "AGY_CLI_DISABLE_AUTO_UPDATE";
 
     internal static Process StartOrThrow(ProcessStartInfo start, string path)
     {
